@@ -312,7 +312,7 @@
      break;
 --- a/common/rfb/H264Encoder.h
 +++ b/common/rfb/H264Encoder.h
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +/* Copyright (C) 2026 Jean-Philippe Lesage
 + *
 + * This is free software; you can redistribute it and/or modify
@@ -370,6 +370,7 @@
 +    int64_t pts;
 +    bool failed;
 +    bool sendReset;
++    unsigned long long lastEncodeMs;
 +    std::vector<uint8_t> i420;
 +    std::vector<uint8_t> packed;
 +  };
@@ -379,7 +380,7 @@
 +#endif
 --- a/common/rfb/H264Encoder.cxx
 +++ b/common/rfb/H264Encoder.cxx
-@@ -0,0 +1,271 @@
+@@ -0,0 +1,293 @@
 +/* Copyright (C) 2026 Jean-Philippe Lesage
 + *
 + * This is free software; you can redistribute it and/or modify
@@ -404,6 +405,7 @@
 +
 +#include <stdint.h>
 +#include <string.h>
++#include <sys/time.h>
 +
 +#include <thread>
 +
@@ -424,6 +426,20 @@
 +
 +// noVNC resets the decoder context for this rectangle.
 +static const uint32_t resetContextFlag = 1;
++
++// Chrome reclaims an idle hardware decoder after about 90 seconds in
++// a background tab. The next picture has to be a keyframe or the
++// client cannot decode it. Frames inside one scroll stay together.
++static const unsigned long long H264KeyframeIdleMs = 60000;
++
++static unsigned long long nowMs()
++{
++  struct timeval tv;
++
++  gettimeofday(&tv, nullptr);
++  return (unsigned long long)tv.tv_sec * 1000ull +
++         (unsigned long long)tv.tv_usec / 1000ull;
++}
 +
 +static int clamp8(int value)
 +{
@@ -480,7 +496,7 @@
 +
 +H264Encoder::H264Encoder(SConnection* conn_)
 +  : conn(conn_), encoder(nullptr), width(0), height(0), pts(0),
-+    failed(false), sendReset(false)
++    failed(false), sendReset(false), lastEncodeMs(0)
 +{
 +}
 +
@@ -637,6 +653,12 @@
 +  picIn.img.i_stride[1] = frameWidth / 2;
 +  picIn.img.i_stride[2] = frameWidth / 2;
 +  picIn.i_pts = pts++;
++  // A pause this long means the browser may have dropped the decoder.
++  if (!sendReset && lastEncodeMs != 0 &&
++      nowMs() - lastEncodeMs >= H264KeyframeIdleMs) {
++    sendReset = true;
++    vlog.debug("H.264 keyframe after idle");
++  }
 +  picIn.i_type = sendReset ? X264_TYPE_IDR : X264_TYPE_AUTO;
 +
 +  nals = nullptr;
@@ -649,5 +671,6 @@
 +  annexb->assign(nals[0].p_payload, nals[0].p_payload + size);
 +  *flags = sendReset ? resetContextFlag : 0;
 +  sendReset = false;
++  lastEncodeMs = nowMs();
 +  return true;
 +}

@@ -1,0 +1,86 @@
+#
+# Chrome reclaims an idle hardware H.264 decoder and reports that as
+# a decode error. Drop the decoder instead of throwing, so the fatal
+# error page stays down. A frame left with no picture is skipped. The
+# next keyframe opens a new decoder.
+#
+--- a/core/decoders/h264.js
++++ b/core/decoders/h264.js
+@@ -227,7 +227,8 @@
+     _handleFrame(frame) {
+         let pending = this._pendingFrames.shift();
+         if (pending === undefined) {
+-            throw new Error("Pending frame queue empty when receiving frame from decoder");
++            frame.close();
++            return;
+         }
+ 
+         if (pending.timestamp != frame.timestamp) {
+@@ -245,7 +246,32 @@
+     }
+ 
+     _handleError(e) {
+-        throw new Error("Failed to decode frame: " + e.message);
++        // The browser closed the decoder. Throwing here covers the
++        // session with the fatal error page. The next keyframe
++        // configures a new decoder.
++        Log.Warn("H.264 decoder was reset: " + e.message);
++        this._discardDecoder();
++    }
++
++    _discardDecoder() {
++        const pending = this._pendingFrames;
++        this._pendingFrames = [];
++        for (let i = 0; i < pending.length; i++) {
++            pending[i].frame = null;
++            pending[i].ready = true;
++            pending[i].keep = false;
++            pending[i].resolve();
++        }
++
++        const decoder = this._decoder;
++        this._decoder = null;
++        if (decoder !== null && decoder.state !== 'closed') {
++            try {
++                decoder.close();
++            } catch (err) {
++                // The browser may already have closed it.
++            }
++        }
+     }
+ 
+     _configureDecoder(profileIdc, constraintSet, levelIdc) {
+@@ -383,10 +409,18 @@
+     }
+ 
+     _resetContext(x, y, width, height) {
+-        delete this._contexts[this._contextId(x, y, width, height)];
++        const id = this._contextId(x, y, width, height);
++        const context = this._contexts[id];
++        if (context !== undefined) {
++            context._discardDecoder();
++        }
++        delete this._contexts[id];
+     }
+ 
+     _resetAllContexts() {
++        for (const context of Object.values(this._contexts)) {
++            context._discardDecoder();
++        }
+         this._contexts = {};
+     }
+ 
+--- a/core/display.js
++++ b/core/display.js
+@@ -648,6 +648,11 @@
+                         // limitations of the encoder, so we need to crop the
+                         // frame.
+                         let frame = a.frame.frame;
++                        // A decoder reset leaves no picture. Keep the
++                        // previous one.
++                        if (!frame) {
++                            break;
++                        }
+                         if (frame.codedWidth < a.width || frame.codedHeight < a.height) {
+                             Log.Warn("Decoded video frame does not cover its full rectangle area. Expecting at least " +
+                                       a.width + "x" + a.height + " but got " +
