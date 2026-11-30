@@ -1,8 +1,9 @@
 #
 # Keep reading framebuffer updates while a frame is still decoding.
-# A later full-screen frame replaces everything before it, so the
-# browser paints the newest picture. H.264 frames are still submitted
-# to the decoder in order.
+# A later full-screen frame that has already decoded replaces
+# everything before it, so the browser paints the newest picture it
+# can draw. A frame still in the decoder does not. H.264 frames are
+# still submitted to the decoder in order.
 #
 --- a/core/rfb.js
 +++ b/core/rfb.js
@@ -25,19 +26,19 @@
 -                return false;
 -            }
 +            // Keep reading while a frame is still decoding. The display
-+            // paints the newest full-screen frame and drops the older ones.
++            // paints the newest decoded full-screen frame.
          }
  
          while (this._FBU.rects > 0) {
 --- a/core/display.js
 +++ b/core/display.js
-@@ -506,9 +506,77 @@
+@@ -506,9 +506,97 @@
          this._noVNCDisplay._scanRenderQ();
      }
  
-+    // A full-screen frame already in the queue makes every earlier
-+    // rectangle obsolete. The H.264 rectangle is cropped to even
-+    // sizes, so it may be one pixel short of the framebuffer.
++    // A decoded full-screen frame makes every earlier rectangle
++    // obsolete. The H.264 rectangle is cropped to even sizes, so it
++    // may be one pixel short of the framebuffer.
 +    _coversFramebuffer(action) {
 +        if (this._fbWidth <= 0 || this._fbHeight <= 0) {
 +            return false;
@@ -50,13 +51,35 @@
 +               action.height >= this._fbHeight - 1;
 +    }
 +
-+    _laterFrameCovers() {
-+        for (let i = 1; i < this._renderQ.length; i++) {
-+            if (this._coversFramebuffer(this._renderQ[i])) {
-+                return true;
++    _drawableCover(action) {
++        if (!this._coversFramebuffer(action)) {
++            return false;
++        }
++        if (action.type === 'frame') {
++            const pending = action.frame;
++            return !!(pending && pending.ready && pending.frame);
++        }
++        return !!action.bitmap;
++    }
++
++    // Drop up to the newest decoded full-screen frame in one pass.
++    // That frame stays, with the cursor and flip that follow it.
++    _dropOlderReadyFrames() {
++        let latest = 0;
++        const queue = this._renderQ;
++        for (let i = 1; i < queue.length; i++) {
++            if (this._drawableCover(queue[i])) {
++                latest = i;
 +            }
 +        }
-+        return false;
++        if (latest === 0) {
++            return false;
++        }
++        for (let i = 0; i < latest; i++) {
++            this._dropRenderAction(queue[i]);
++        }
++        queue.splice(0, latest);
++        return true;
 +    }
 +
 +    _closeVideoFrame(pending) {
@@ -101,15 +124,13 @@
      _scanRenderQ() {
          let ready = true;
          while (ready && this._renderQ.length > 0) {
-+            if (this._laterFrameCovers()) {
-+                this._dropRenderAction(this._renderQ[0]);
-+                this._renderQ.shift();
++            if (this._dropOlderReadyFrames()) {
 +                continue;
 +            }
              const a = this._renderQ[0];
              switch (a.type) {
                  case 'flip':
-@@ -528,6 +596,10 @@
+@@ -528,6 +616,10 @@
                          a.pending = true;
                          const display = this;
                          a.promise.then((bitmap) => {
@@ -120,7 +141,7 @@
                              a.bitmap = bitmap;
                              display._scanRenderQ();
                          });
-@@ -594,6 +666,10 @@
+@@ -594,6 +686,10 @@
                      } else {
                          let display = this;
                          a.frame.promise.then(() => {
