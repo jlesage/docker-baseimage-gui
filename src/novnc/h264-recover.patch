@@ -4,6 +4,9 @@
 # error page stays down. A frame left with no picture is skipped. The
 # next keyframe opens a new decoder.
 #
+# A resize opens a decoder at the new size and leaves the previous
+# one running. Close every other context when a stream restarts.
+#
 --- a/core/decoders/h264.js
 +++ b/core/decoders/h264.js
 @@ -227,7 +227,8 @@
@@ -50,7 +53,32 @@
      }
  
      _configureDecoder(profileIdc, constraintSet, levelIdc) {
-@@ -383,10 +409,18 @@
+@@ -366,10 +392,24 @@
+         return oldestKey;
+     }
+ 
++    _releaseOtherContexts(x, y, width, height) {
++        const keep = this._contextId(x, y, width, height);
++        for (const [id, context] of Object.entries(this._contexts)) {
++            if (id !== keep) {
++                context._discardDecoder();
++                delete this._contexts[id];
++            }
++        }
++    }
++
+     _createContext(x, y, width, height) {
+         const maxContexts = 64;
+         if (Object.keys(this._contexts).length >= maxContexts) {
+             let oldestContextId = this._findOldestContextId();
++            const oldest = this._contexts[oldestContextId];
++            if (oldest !== undefined) {
++                oldest._discardDecoder();
++            }
+             delete this._contexts[oldestContextId];
+         }
+         let context = new H264Context(width, height);
+@@ -383,10 +423,18 @@
      }
  
      _resetContext(x, y, width, height) {
@@ -70,9 +98,17 @@
          this._contexts = {};
      }
  
+@@ -409,6 +457,7 @@
+             this._resetAllContexts();
+         } else if (flags & resetContextFlag) {
+             this._resetContext(x, y, width, height);
++            this._releaseOtherContexts(x, y, width, height);
+         }
+ 
+         let context = this._getContext(x, y, width, height);
 --- a/core/display.js
 +++ b/core/display.js
-@@ -648,6 +648,11 @@
+@@ -668,6 +668,11 @@
                          // limitations of the encoder, so we need to crop the
                          // frame.
                          let frame = a.frame.frame;
