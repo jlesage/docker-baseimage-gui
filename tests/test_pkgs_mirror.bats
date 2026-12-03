@@ -45,6 +45,8 @@ teardown() {
     for item in "${lines[@]}"; do
         if [[ "$item" =~ $regex ]]; then
             OS="${item#*=}"
+            OS="${OS#\"}"
+            OS="${OS%\"}"
             break;
         fi
     done

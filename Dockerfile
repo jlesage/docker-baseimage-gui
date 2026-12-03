@@ -39,7 +39,7 @@ WORKDIR /tmp
 ARG ALPINE_PKGS
 ARG DEBIAN_PKGS
 RUN \
-    case "$(awk -F= '/^ID=/ {print $2}' /etc/os-release)" in \
+    case "$(awk -F= '/^ID=/ {gsub(/"/, "", $2); print $2}' /etc/os-release)" in \
         alpine) \
             /opt/base/bin/add-pkg ${ALPINE_PKGS}; \
             ;; \
@@ -47,7 +47,7 @@ RUN \
             /opt/base/bin/add-pkg ${DEBIAN_PKGS}; \
             ;; \
         *) \
-            echo "ERROR: unknown os ID '$(awk -F= '/^ID=/ {print $2}' /etc/os-release)'"; \
+            echo "ERROR: unknown os ID '$(awk -F= '/^ID=/ {gsub(/"/, "", $2); print $2}' /etc/os-release)'"; \
             exit 1; \
             ;; \
     esac && \
