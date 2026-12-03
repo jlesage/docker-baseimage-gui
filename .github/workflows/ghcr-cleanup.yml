@@ -11,24 +11,37 @@ concurrency:
   group: cleanup-images
   cancel-in-progress: true
 
+permissions:
+  packages: write
+
 jobs:
-  common_images:
-    name: Cleanup common images
+  cleanup:
+    name: Cleanup build images
     runs-on: ubuntu-latest
     steps:
-      - uses: dataaxiom/ghcr-cleanup-action@v1
+      # One job so the three passes do not modify the same package at once.
+      - name: Delete old common images
+        uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           packages: baseimage-gui-build
           delete-tags: common-*
-          older-than: 10 day
+          older-than: 1 month
 
-  build_cache:
-    name: Cleanup build cache images
-    runs-on: ubuntu-latest
-    steps:
-      - uses: dataaxiom/ghcr-cleanup-action@v1
+      - name: Delete stale cache tags
+        uses: dataaxiom/ghcr-cleanup-action@v1
         with:
           packages: baseimage-gui-build
           delete-tags: cache-*
           older-than: 6 months
+
+      # Untagged manifests are previous registry cache exports whose tag moved,
+      # plus architecture manifests whose index is already gone. Children of a
+      # manifest that still has a tag are kept. The one-day delay leaves a
+      # build that has pushed manifests but not tagged them yet.
+      - name: Delete untagged leftovers
+        uses: dataaxiom/ghcr-cleanup-action@v1
+        with:
+          packages: baseimage-gui-build
+          delete-untagged: true
+          older-than: 1 day
 
