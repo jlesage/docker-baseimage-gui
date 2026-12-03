@@ -54,7 +54,7 @@ jobs:
           platforms: linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8
           file: Dockerfile.common
           build-args: |
-            BASEIMAGE=jlesage/baseimage:alpine-3.24-v3.11.13
+            BASEIMAGE=jlesage/baseimage:alpine-3.24-v3.11.14
           tags: ${{ steps.set-tag.outputs.tag }}
           cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/baseimage-gui-build:cache-common-${{ startsWith(github.ref, 'refs/tags/v') && 'master' || (github.head_ref || github.ref_name) }}
           cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/baseimage-gui-build:cache-common-${{ startsWith(github.ref, 'refs/tags/v') && 'master' || (github.head_ref || github.ref_name) }},mode=max
@@ -80,20 +80,20 @@ jobs:
       fail-fast: false
       matrix:
         info:
-          - '{ "tag_prefix": "alpine-3.18",  "baseimage": "jlesage/baseimage:alpine-3.18-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.19",  "baseimage": "jlesage/baseimage:alpine-3.19-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.20",  "baseimage": "jlesage/baseimage:alpine-3.20-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.21",  "baseimage": "jlesage/baseimage:alpine-3.21-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.22",  "baseimage": "jlesage/baseimage:alpine-3.22-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.23",  "baseimage": "jlesage/baseimage:alpine-3.23-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "alpine-3.24",  "baseimage": "jlesage/baseimage:alpine-3.24-v3.11.13",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "debian-12",    "baseimage": "jlesage/baseimage:debian-12-v3.11.13",    "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "debian-13",    "baseimage": "jlesage/baseimage:debian-13-v3.11.13",    "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "ubuntu-18.04", "baseimage": "jlesage/baseimage:ubuntu-18.04-v3.11.13", "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "ubuntu-20.04", "baseimage": "jlesage/baseimage:ubuntu-20.04-v3.11.13", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "ubuntu-22.04", "baseimage": "jlesage/baseimage:ubuntu-22.04-v3.11.13", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "ubuntu-24.04", "baseimage": "jlesage/baseimage:ubuntu-24.04-v3.11.13", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
-          - '{ "tag_prefix": "ubuntu-26.04", "baseimage": "jlesage/baseimage:ubuntu-26.04-v3.11.13", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.18",  "baseimage": "jlesage/baseimage:alpine-3.18-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.19",  "baseimage": "jlesage/baseimage:alpine-3.19-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.20",  "baseimage": "jlesage/baseimage:alpine-3.20-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.21",  "baseimage": "jlesage/baseimage:alpine-3.21-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.22",  "baseimage": "jlesage/baseimage:alpine-3.22-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.23",  "baseimage": "jlesage/baseimage:alpine-3.23-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "alpine-3.24",  "baseimage": "jlesage/baseimage:alpine-3.24-v3.11.14",  "platforms": "linux/amd64,linux/386,linux/arm/v6,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "debian-12",    "baseimage": "jlesage/baseimage:debian-12-v3.11.14",    "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "debian-13",    "baseimage": "jlesage/baseimage:debian-13-v3.11.14",    "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "ubuntu-18.04", "baseimage": "jlesage/baseimage:ubuntu-18.04-v3.11.14", "platforms": "linux/amd64,linux/386,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "ubuntu-20.04", "baseimage": "jlesage/baseimage:ubuntu-20.04-v3.11.14", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "ubuntu-22.04", "baseimage": "jlesage/baseimage:ubuntu-22.04-v3.11.14", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "ubuntu-24.04", "baseimage": "jlesage/baseimage:ubuntu-24.04-v3.11.14", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
+          - '{ "tag_prefix": "ubuntu-26.04", "baseimage": "jlesage/baseimage:ubuntu-26.04-v3.11.14", "platforms": "linux/amd64,linux/arm/v7,linux/arm64/v8" }'
 
     steps:
       - name: Prepare
