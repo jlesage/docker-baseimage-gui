@@ -11,7 +11,7 @@ set -u # Treat unset variables as an error.
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 # Define software versions.
-NGINX_VERSION=1.30.4
+NGINX_VERSION=1.30.8
 NGINXWEBSOCKIFYMOD_VERSION=0.0.3
 
 # Define software download URLs.
@@ -19,7 +19,7 @@ NGINX_URL=https://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz
 NGINXWEBSOCKIFYMOD_URL=https://github.com/tg123/websockify-nginx-module/archive/v${NGINXWEBSOCKIFYMOD_VERSION}.tar.gz
 
 # Define software checksums.
-NGINX_SHA256=4261dc90e9e47c1c4041276e9aaa3d48ebe2e664f728e14fa95ae6c67d57a08b
+NGINX_SHA256=f867314ada32e717b949930859656c48a72dc6657aec598db58af2f98a40e1c1
 NGINXWEBSOCKIFYMOD_SHA256=35494258f9db0b113d739f9262bae5a61808e117662fe788d1422282d1ce5672
 
 log() {
@@ -60,8 +60,8 @@ log "Downloading WebSockify Nginx module..."
 mkdir /tmp/websockify-nginx-module
 download --sha256 ${NGINXWEBSOCKIFYMOD_SHA256} ${NGINXWEBSOCKIFYMOD_URL} | tar xz --strip 1 -C /tmp/websockify-nginx-module
 
-# Cross-compile patches from the OpenEmbedded nginx 1.30.4 recipe:
-# https://github.com/openembedded/meta-openembedded/tree/5f231b197c182048cb4d79bbeffc04a8ecac027a/meta-webserver/recipes-httpd/nginx
+# Cross-compile patches from the OpenEmbedded nginx 1.30.8 recipe:
+# https://github.com/openembedded/meta-openembedded/tree/c495b496af05053010d349dabefe45e51f389954/meta-webserver/recipes-httpd/nginx
 log "Patching Nginx for cross-compile support..."
 patch -p1 -d /tmp/nginx < "${SCRIPT_DIR}/nginx-cross.patch"
 patch -p1 -d /tmp/nginx < "${SCRIPT_DIR}/0001-Allow-the-overriding-of-the-endianness-via-the-confi.patch"
