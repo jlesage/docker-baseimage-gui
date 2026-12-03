@@ -23,6 +23,13 @@ baseimage:
     shell, desktop notifications, and more.
   gui: true
   history:
+    - version: 4.15.2
+      date: 2026-12-03
+      changes:
+        fixed:
+          - 'Web interface failing with an error when the browser reclaims an idle H.264 decoder.'
+          - 'Web interface not painting the newest decoded full-screen frame.'
+          - 'Web interface failing with an error when the browser window is resized.'
     - version: 4.15.1
       date: 2026-11-26
       changes:
