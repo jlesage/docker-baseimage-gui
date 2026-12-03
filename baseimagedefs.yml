@@ -26,6 +26,8 @@ baseimage:
     - version: 4.15.2
       date: 2026-12-03
       changes:
+        changed:
+          - 'Updated nginx to version 1.30.8.'
         fixed:
           - 'Web interface failing with an error when the browser reclaims an idle H.264 decoder.'
           - 'Web interface not painting the newest decoded full-screen frame.'
