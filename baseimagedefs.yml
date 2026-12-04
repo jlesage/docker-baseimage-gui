@@ -23,6 +23,13 @@ baseimage:
     shell, desktop notifications, and more.
   gui: true
   history:
+    - version: 4.15.3
+      date: 2026-12-04
+      changes:
+        added:
+          - 'Image based on Alpine 3.25.'
+        removed:
+          - 'Image based on Alpine 3.18 (reached end of support on 2025-05-09).'
     - version: 4.15.2
       date: 2026-12-03
       changes:
