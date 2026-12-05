@@ -35,6 +35,7 @@ baseimage:
       changes:
         changed:
           - 'Updated nginx to version 1.30.8.'
+          - 'The underlying distro packages are updated to get all security updates.'
         fixed:
           - 'Web interface failing with an error when the browser reclaims an idle H.264 decoder.'
           - 'Web interface not painting the newest decoded full-screen frame.'
