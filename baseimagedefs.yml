@@ -23,6 +23,13 @@ baseimage:
     shell, desktop notifications, and more.
   gui: true
   history:
+    - version: 4.15.4
+      date: 2026-12-21
+      changes:
+        changed:
+          - 'Updated nginx to version 1.30.9.'
+          - 'The underlying distro packages are updated to get all security updates.'
+          - 'Updated jlesage/baseimage to version 3.11.16.'
     - version: 4.15.3
       date: 2026-12-04
       changes:
