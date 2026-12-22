@@ -315,6 +315,7 @@ RUN \
     patch --no-backup-if-mismatch -p1 -d /tmp/noVNC < /build/h264-avcc.patch && \
     patch --no-backup-if-mismatch -p1 -d /tmp/noVNC < /build/h264-probe.patch && \
     patch --no-backup-if-mismatch -p1 -d /tmp/noVNC < /build/h264-recover.patch && \
+    patch --no-backup-if-mismatch -p1 -d /tmp/noVNC < /build/clipboard-shortcuts.patch && \
     cp -vr /tmp/noVNC/core /opt/noVNC/ && \
     cp -vr /tmp/noVNC/vendor /opt/noVNC/
 RUN \

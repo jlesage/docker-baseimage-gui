@@ -1202,25 +1202,29 @@ panel.
 This is different from the side panel clipboard, which only mirrors the
 application's clipboard so text can be transferred manually.
 
-Host clipboard sync is not available when using VNC clients and is supported
-only in browsers based on the Chromium engine, such as Google Chrome and
-Microsoft Edge.
+How it works depends on the browser:
 
-It operates transparently once permission has been granted by the browser.
-Depending on browser implementation, a prompt may appear the first time
-clipboard access is requested.
+  - Browsers based on the Chromium engine, such as Google Chrome and Microsoft
+    Edge, keep both clipboards in sync when the container is accessed over
+    HTTPS or via `localhost`. This operates transparently once permission has
+    been granted by the browser. A prompt may appear the first time clipboard
+    access is requested.
+  - In all other cases, such as with Firefox or when using HTTP, the clipboard
+    is synchronized when using the `Ctrl+C`, `Ctrl+X` and `Ctrl+V` keyboard
+    shortcuts (`Cmd` on macOS). Copying or pasting from a menu of the application
+    doesn't reach the host. Use the side panel clipboard in this case.
 
 Support is enabled by default via the `WEB_HOST_CLIPBOARD_SYNC` environment
-variable. Setting it to `1` only enables support on the container side; the
-feature still depends on the browser (engine, secure context, and clipboard
-permissions). Setting it to `0` disables the feature for all sessions. When
-support is enabled, users can also turn host clipboard sync on or off from the
-web interface settings for their own browser.
+variable. Setting it to `1` only enables support on the container side; how it
+works still depends on the browser, as described above. Setting it to `0`
+disables the feature for all sessions. When support is enabled, users can also
+turn host clipboard sync on or off from the web interface settings for their own
+browser.
 
 > [!IMPORTANT]
-> Web browsers only allow access to the clipboard in secure contexts (HTTPS).
-> This means the container must be configured with secure web access. See
-> [Security](#security) for details.
+> Keeping both clipboards in sync automatically requires a browser based on the
+> Chromium engine and, unless the container is accessed via `localhost`, secure
+> web access (HTTPS). See [Security](#security) for details.
 
 > [!TIP]
 > If host clipboard sync is not available or has been disabled, text can still
@@ -1229,6 +1233,13 @@ web interface settings for their own browser.
 
 > [!NOTE]
 > This feature is not available to VNC clients.
+
+> [!NOTE]
+> Text sent by the web interface or a VNC client is not placed in the X11
+> primary selection, which applications like xterm paste with a middle click or
+> `Shift+Insert`. Set the `XVNC_SERVER_CUSTOM_PARAMS` environment variable to
+> `-SetPrimary=1` to change this. In GTK applications, pasting then no longer
+> replaces the selected text.
 
 ### Web H.264 Encoding
 

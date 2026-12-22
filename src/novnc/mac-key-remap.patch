@@ -4,22 +4,29 @@
 #
 --- a/core/input/keyboard.js	2025-12-25 14:45:53.869447507 -0500
 +++ b/core/input/keyboard.js	2025-12-25 18:18:48.476766105 -0500
-@@ -21,6 +21,7 @@
+@@ -21,6 +21,8 @@
          this._keyDownList = {};         // List of depressed keys
                                          // (even if they are happy)
          this._altGrArmed = false;       // Windows AltGr detection
 +        this._metaArmed = false;        // Mac copy/paste shortcuts detection
++        this._metaUsed = false;         // Shortcut sent, Meta still held
  
          // keep these here so we can refer to them later
          this._eventHandlers = {
-@@ -120,6 +121,23 @@
+@@ -120,6 +122,30 @@
              }
          }
  
++        // The release is missed when the canvas loses the focus before it.
++        if (this._metaArmed && (!e.metaKey || code === "MetaLeft")) {
++            this._metaArmed = false;
++            this._metaUsed = false;
++        }
++
 +        if (this._metaArmed) {
 +            const codes = [ 'KeyC', 'KeyV', 'KeyX' ];
 +            if (codes.includes(code)) {
-+                this._metaArmed = false;
++                this._metaUsed = true;
 +
 +                this._sendKeyEvent(KeyTable.XK_Control_L, "ControlLeft", true);
 +                this._sendKeyEvent(keysym, code, true);
@@ -29,6 +36,7 @@
 +                stopEvent(e);
 +                return;
 +            } else {
++                this._metaUsed = false;
 +                this._interruptMetaSequence();
 +            }
 +        }
@@ -36,7 +44,7 @@
          // We cannot handle keys we cannot track, but we also need
          // to deal with virtual keyboards which omit key info
          if (code === 'Unidentified') {
-@@ -208,6 +226,16 @@
+@@ -208,6 +234,16 @@
              return;
          }
  
@@ -53,25 +61,30 @@
          this._sendKeyEvent(keysym, code, true, numlock, capslock);
      }
  
-@@ -220,6 +248,10 @@
+@@ -220,6 +256,12 @@
          // abort that detection
          this._interruptAltGrSequence();
  
-+        // We can't get a release in the middle of a meta sequence, so
-+        // abort that detection
-+        this._interruptMetaSequence();
++        // A release aborts the detection, unless it belongs to a shortcut
++        // that was sent while Meta is still held.
++        if (code === "MetaLeft" || !this._metaUsed) {
++            this._interruptMetaSequence();
++        }
 +
          // See comment in _handleKeyDown()
          if ((browser.isMac() || browser.isIOS()) && (code === 'CapsLock')) {
              this._sendKeyEvent(KeyTable.XK_Caps_Lock, 'CapsLock', true);
-@@ -253,12 +285,22 @@
+@@ -253,12 +295,25 @@
          }
      }
  
 +    _interruptMetaSequence() {
 +        if (this._metaArmed) {
 +            this._metaArmed = false;
-+            this._metaSendKeyEvent();
++            if (!this._metaUsed) {
++                this._metaSendKeyEvent();
++            }
++            this._metaUsed = false;
 +        }
 +    }
 +

@@ -111,6 +111,11 @@ fi
 # Desktop (app) name.
 echo "-desktop=${APP_NAME}"
 
+# Leave the primary selection to the application when a client sends its
+# clipboard. GTK deselects text when it loses the primary selection, so pasting
+# would not replace the selected text.
+echo "-SetPrimary=0"
+
 # Add custom parameters if defined.
 for param in ${XVNC_SERVER_CUSTOM_PARAMS:-}; do
     [ -n "${param}" ] || continue
