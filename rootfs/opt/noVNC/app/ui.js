@@ -244,9 +244,8 @@ const UI = {
             });
         }
 
-        // Host clipboard sync setting (container policy + browser capability).
-        if (UI.webData.hostClipboardSync &&
-            await RFB.isClipboardAutoSyncSupported()) {
+        // Host clipboard sync setting (container policy).
+        if (UI.webData.hostClipboardSync) {
             document.getElementById('noVNC_setting_host_clipboard_sync_section')
                 .classList.remove("noVNC_hidden");
         }
@@ -558,6 +557,8 @@ const UI = {
         UI.addSettingChangeHandler('view_clip', UI.updateViewClip);
         UI.addSettingChangeHandler('host_clipboard_sync');
         UI.addSettingChangeHandler('host_clipboard_sync', UI.updateHostClipboardSync);
+        UI.addSettingChangeHandler('host_clipboard_sync', () =>
+            WebUtil.writeSetting('host_clipboard_shortcuts', true));
         UI.addSettingChangeHandler('logging');
         UI.addSettingChangeHandler('logging', UI.updateLogging);
         UI.addSettingChangeHandler('audio_volume');
@@ -1868,9 +1869,19 @@ const UI = {
         if (!UI.rfb) return;
 
         // Clipboard API unavailable (insecure HTTP, missing APIs, etc.).
-        // Leave the stored setting unchanged so a later HTTPS visit is unaffected.
+        // Only the copy/paste shortcuts are synchronized in this case.
         if (UI.rfb.clipboardAutoSyncPermission == null) {
-            UI.rfb.clipboardAutoSyncEnabled = false;
+            // Versions 4.13.x stored false here while the switch was hidden.
+            if (UI.webData.hostClipboardSync &&
+                WebUtil.getConfigVar('host_clipboard_sync') === null &&
+                WebUtil.readSetting('host_clipboard_shortcuts') === null) {
+                WebUtil.writeSetting('host_clipboard_shortcuts', true);
+                WebUtil.writeSetting('host_clipboard_sync', true);
+                UI.updateSetting('host_clipboard_sync');
+            }
+
+            UI.rfb.clipboardAutoSyncEnabled = !!UI.webData.hostClipboardSync &&
+                                              !!UI.getSetting('host_clipboard_sync');
             UI.updateClipboard();
             return;
         }

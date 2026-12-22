@@ -1,0 +1,275 @@
+#
+# Synchronize the host clipboard with the copy, cut and paste shortcuts where
+# the browser does not offer clipboard permissions: Firefox, Safari and any
+# browser when the page is not a secure context.
+#
+# The text of the client is no longer dropped when the server sends its own.
+# The server may request it right after that, and the paste would stay empty.
+#
+--- a/core/input/keyboard.js
++++ b/core/input/keyboard.js
+@@ -5,7 +5,7 @@
+  */
+ 
+ import * as Log from '../util/logging.js';
+-import { stopEvent } from '../util/events.js';
++import { stopEvent as stopKeyEvent } from '../util/events.js';
+ import * as KeyboardUtil from "./util.js";
+ import KeyTable from "./keysym.js";
+ import * as browser from "../util/browser.js";
+@@ -34,6 +34,7 @@
+         // ===== EVENT HANDLERS =====
+ 
+         this.onkeyevent = () => {}; // Handler for key press/release
++        this.onshortcut = () => false; // Return true to keep the browser's default action
+     }
+ 
+     // ===== PRIVATE METHODS =====
+@@ -87,6 +88,7 @@
+     }
+ 
+     _handleKeyDown(e) {
++        const stopEvent = this.onshortcut(e) ? ev => ev.stopPropagation() : stopKeyEvent;
+         const code = this._getKeyCode(e);
+         let keysym = KeyboardUtil.getKeysym(e);
+         let numlock = e.getModifierState('NumLock');
+@@ -248,7 +250,7 @@
+     }
+ 
+     _handleKeyUp(e) {
+-        stopEvent(e);
++        stopKeyEvent(e);
+ 
+         const code = this._getKeyCode(e);
+ 
+--- a/core/rfb.js
++++ b/core/rfb.js
+@@ -10,7 +10,7 @@
+ import { toUnsigned32bit, toSigned32bit } from './util/int.js';
+ import * as Log from './util/logging.js';
+ import { encodeUTF8, decodeUTF8 } from './util/strings.js';
+-import { dragThreshold, supportsWebCodecsH264Decode } from './util/browser.js';
++import { dragThreshold, isMac, isIOS, supportsWebCodecsH264Decode } from './util/browser.js';
+ import { clientToElement } from './util/element.js';
+ import { setCapture } from './util/events.js';
+ import EventTargetMixin from './util/eventtarget.js';
+@@ -166,6 +166,13 @@
+         this._clipboardAutoSyncReadInProgress = false;
+         this._clipboardAutoSyncReadBlocked = false;
+         this._clipboardAutoSyncInitPromise = null;
++        this._clipboardHeldKeys = null; // Keys waiting for the paste event
++        this._clipboardHeldKeysTimer = null;
++        this._clipboardHostText = null; // Last text exchanged with the host
++        this._clipboardHostOutdated = false; // The application has a newer text
++        this._clipboardCopyTime = -Infinity; // Last use of a copy shortcut
++        this._clipboardCopyToHost = false;
++        this._clipboardCopied = false;
+ 
+         // Internal objects
+         this._sock = null;              // Websock object
+@@ -218,6 +225,8 @@
+             handleRSAAESCredentialsRequired: this._handleRSAAESCredentialsRequired.bind(this),
+             handleRSAAESServerVerification: this._handleRSAAESServerVerification.bind(this),
+             handleClipboardFocus: this._handleClipboardFocus.bind(this),
++            handleClipboardPaste: this._handleClipboardPaste.bind(this),
++            handleClipboardBlur: this._handleClipboardBlur.bind(this),
+         };
+ 
+         // main setup
+@@ -276,6 +285,7 @@
+ 
+         this._keyboard = new Keyboard(this._canvas);
+         this._keyboard.onkeyevent = this._handleKeyEvent.bind(this);
++        this._keyboard.onshortcut = this._handleClipboardShortcut.bind(this);
+         this._remoteCapsLock = null; // Null indicates unknown or irrelevant
+         this._remoteNumLock = null;
+ 
+@@ -584,6 +594,8 @@
+     clipboardPasteFrom(text) {
+         if (this._rfbConnectionState !== 'connected' || this._viewOnly) { return; }
+ 
++        this._clipboardHostOutdated = true;
++
+         if (this._clipboardServerCapabilitiesFormats[extendedClipboardFormatText] &&
+             this._clipboardServerCapabilitiesActions[extendedClipboardActionNotify]) {
+ 
+@@ -688,6 +700,9 @@
+ 
+         // Focus event for automatic clipboard synchronization
+         this._canvas.addEventListener("focus", this._eventHandlers.handleClipboardFocus);
++        // Firefox dispatches paste on the body when a canvas has the focus.
++        document.addEventListener("paste", this._eventHandlers.handleClipboardPaste);
++        window.addEventListener("blur", this._eventHandlers.handleClipboardBlur);
+ 
+         Log.Debug("<< RFB.connect");
+     }
+@@ -707,6 +722,9 @@
+         this._canvas.removeEventListener("mousedown", this._eventHandlers.focusCanvas);
+         this._canvas.removeEventListener("touchstart", this._eventHandlers.focusCanvas);
+         this._canvas.removeEventListener("focus", this._eventHandlers.handleClipboardFocus);
++        document.removeEventListener("paste", this._eventHandlers.handleClipboardPaste);
++        window.removeEventListener("blur", this._eventHandlers.handleClipboardBlur);
++        clearTimeout(this._clipboardHeldKeysTimer);
+         this._resizeObserver.disconnect();
+         this._keyboard.ungrab();
+         this._gestures.detach();
+@@ -779,6 +797,8 @@
+     }
+ 
+     _focusCanvas(event) {
++        this._clipboardCopyToHost = false;
++
+         if (!this.focusOnClick) {
+             return;
+         }
+@@ -1107,6 +1127,11 @@
+     }
+ 
+     _handleKeyEvent(keysym, code, down, numlock, capslock) {
++        if (this._clipboardHeldKeys !== null) {
++            this._clipboardHeldKeys.push([keysym, code, down, numlock, capslock]);
++            return;
++        }
++
+         // If remote state of capslock is known, and it doesn't match the local led state of
+         // the keyboard, we send a capslock keypress first to bring it into sync.
+         // If we just pressed CapsLock, or we toggled it remotely due to it being out of sync
+@@ -2564,8 +2589,119 @@
+         }
+     }
+ 
++    // Browsers without the clipboard-read permission (Firefox, Safari) and
++    // insecure contexts only allow clipboard access from a user action.
++    get _clipboardShortcutSync() {
++        return this._clipboardAutoSyncEnabled && this._clipboardAutoSync === null;
++    }
++
++    // Returns true if the browser must handle the key to dispatch "paste".
++    _handleClipboardShortcut(e) {
++        if (!this._clipboardShortcutSync || e.altKey) return false;
++
++        // keyCode is what browsers match shortcuts on with non-Latin layouts.
++        if ((e.keyCode === 67 || e.keyCode === 88) && (e.ctrlKey || e.metaKey)) {
++            this._clipboardCopyTime = performance.now();
++            this._clipboardCopyToHost = true;
++            this._clipboardCopied = false;
++            return false;
++        }
++
++        // Shift with a navigation key and Ctrl+A select text.
++        if (this._clipboardCopied || e.shiftKey ||
++            (e.keyCode === 65 && (e.ctrlKey || e.metaKey))) {
++            this._clipboardCopyToHost = false;
++        }
++
++        const modifier = (isMac() || isIOS()) ? e.metaKey && !e.ctrlKey
++            : e.ctrlKey && !e.metaKey;
++        if (e.keyCode !== 86 || !modifier || e.shiftKey) return false;
++
++        // Hold the keys until the server knows about the new clipboard.
++        if (this._clipboardHeldKeys === null) {
++            this._clipboardHeldKeys = [];
++            this._clipboardHeldKeysTimer =
++                setTimeout(this._releaseClipboardHeldKeys.bind(this), 250);
++        }
++        return true;
++    }
++
++    _handleClipboardPaste(e) {
++        // Browsers on Linux also dispatch paste for a middle click.
++        if (this._clipboardHeldKeys === null) return;
++        if (document.activeElement !== this._canvas) return;
++
++        // The clipboard of the application is newer if the host still has the
++        // text exchanged last, after a copy that has not reached the host and
++        // after using the side panel.
++        const text = e.clipboardData.getData("text/plain")
++            .replaceAll("\r\n", "\n");
++        const copyPending = !this._clipboardCopied &&
++            performance.now() - this._clipboardCopyTime < 2000;
++        if (this._clipboardHostOutdated) {
++            this._clipboardHostText = text;
++        } else if (text && text !== this._clipboardHostText && !copyPending) {
++            this._clipboardHostText = text;
++            this.clipboardPasteFrom(text);
++            this._clipboardHostOutdated = false;
++            this.dispatchEvent(
++                new CustomEvent("clipboard", { detail: { text: text } }));
++        }
++        e.preventDefault();
++        this._releaseClipboardHeldKeys();
++    }
++
++    // A new text on the host usually comes from another window.
++    _handleClipboardBlur() {
++        this._clipboardHostOutdated = false;
++    }
++
++    _releaseClipboardHeldKeys() {
++        clearTimeout(this._clipboardHeldKeysTimer);
++        const keys = this._clipboardHeldKeys;
++        this._clipboardHeldKeys = null;
++        keys.forEach(key => this._handleKeyEvent(...key));
++    }
++
++    _copyToHostClipboard(text) {
++        const copyTime = this._clipboardCopyTime;
++        const isCopy = this._clipboardCopyToHost &&
++            performance.now() - copyTime < 2000;
++
++        // The server also sends the primary selection. Copying that would
++        // replace the host clipboard each time text gets selected.
++        if (!isCopy) return;
++        if (this._execCopy(text)) return;
++
++        // WebKit only allows a copy while it handles a user event.
++        this._clipboardHostOutdated = true;
++        document.addEventListener("keyup", () => {
++            if (performance.now() - copyTime < 2000 && !this._execCopy(text)) {
++                Log.Warn("clipboard copy refused by browser");
++            }
++        }, { capture: true, once: true });
++    }
++
++    _execCopy(text) {
++        const onCopy = (e) => {
++            e.clipboardData.setData("text/plain", text);
++            e.preventDefault();
++            e.stopImmediatePropagation();
++        };
++        document.addEventListener("copy", onCopy, true);
++        const copied = document.execCommand("copy");
++        document.removeEventListener("copy", onCopy, true);
++        if (copied) {
++            this._clipboardHostText = text;
++            this._clipboardHostOutdated = false;
++            this._clipboardCopied = true;
++        }
++        return copied;
++    }
++
+     async _writeClipboard(text) {
+         if (this._viewOnly) return;
++        this._copyToHostClipboard(text);
+         if (this._clipboardAutoSyncEnabled && this._clipboardAutoSync === "granted") {
+             (async () => {
+                 try {
+@@ -2611,6 +2747,8 @@
+ 
+             let isCaps = (!!(actions & extendedClipboardActionCaps));
+             if (isCaps) {
++                // A text sent before this was limited to ISO 8859-1.
++                this._clipboardHostText = null;
+                 this._clipboardServerCapabilitiesFormats = {};
+                 this._clipboardServerCapabilitiesActions = {};
+ 
+@@ -2692,9 +2830,6 @@
+                 if (!(formats & extendedClipboardFormatText)) {
+                     return true;
+                 }
+-                // Ignore what we had in our clipboard client side.
+-                this._clipboardText = null;
+-
+                 // FIXME: Should probably verify that this data was actually requested
+                 let zlibStream = this._sock.rQshiftBytes(length - 4);
+                 let streamInflator = new Inflator();
